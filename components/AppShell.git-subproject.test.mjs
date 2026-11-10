@@ -51,3 +51,12 @@ test("a sub-project repository opens the panel even when the project root is not
     /if \(activeProjectIsGit === false && gitPanelCwd === null\) setGitPanelOpen\(false\);/,
   );
 });
+
+test("each sub-project repository gets its own Git panel instance", () => {
+  // 切换子仓库时重挂载面板，避免把上一个仓库的提交说明、凭据输入框和
+  // 丢弃确认框带到另一个仓库上（凭据掩码残留会导致 SSH 认证失败）。
+  assert.match(
+    source,
+    /<GitPanel key=\{gitPanelTargetCwd\} cwd=\{gitPanelTargetCwd\}/,
+  );
+});

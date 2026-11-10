@@ -170,6 +170,7 @@ export const enLocale: LocalePlugin = {
     "git.saveRemote": "Save",
     "git.httpsCredentials": "HTTPS credentials",
     "git.sshCredentials": "SSH key passphrase",
+    "git.sshKeyAuthFailed": "SSH authentication was refused: the key may be passphrase-protected, or ssh-agent has no usable identity. Enter the key passphrase above (and tick the remember box) and retry; if the key has no passphrase, run ssh-add first so the agent holds the identity.",
     "git.username": "Username",
     "git.passwordOrToken": "Password or access token",
     "git.keyPassphrase": "Private key passphrase",

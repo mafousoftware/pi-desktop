@@ -78,6 +78,6 @@ test("shows Git controls only for a resolved Git project", () => {
   // 面板只在确实有一个目标仓库时渲染：项目根仓库，或文件浏览器里选中的子项目仓库。
   assert.match(source, /const gitPanelTargetCwd = gitPanelCwd \?\? \(activeProjectIsGit === true \? activeCwd : null\);/);
   assert.match(source, /\{gitPanelOpen && gitPanelTargetCwd && \(/);
-  assert.match(source, /<GitPanel cwd=\{gitPanelTargetCwd\}/);
+  assert.match(source, /<GitPanel key=\{gitPanelTargetCwd\} cwd=\{gitPanelTargetCwd\}/);
   assert.match(source, /if \(activeProjectIsGit === false && gitPanelCwd === null\) setGitPanelOpen\(false\)/);
 });

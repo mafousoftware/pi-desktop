@@ -83,7 +83,17 @@ export function GitPanel({ cwd, sessionId, onClose, onChanged, onOpenFile }: { c
     prefilledKeyRef.current = credentialPrefillKey;
     setRememberCredential(Boolean(summary?.hasSavedCredential));
     if (summary?.hasSavedCredential && !username) setUsername(summary.savedCredentialUsername ?? "");
-    if (summary?.hasSavedCredential) setSecret(SAVED_CREDENTIAL_MASK);
+    // A project can hold several sub-project repositories whose remotes each
+    // have their own saved credential. Without the reset below, the previous
+    // repository leaves its mask in the field, the panel then submits no
+    // credential at all (the mask is display-only) while the form still looks
+    // filled in, and an SSH remote fails with "Permission denied (publickey)".
+    if (summary?.hasSavedCredential) {
+      setSecret(SAVED_CREDENTIAL_MASK);
+    } else {
+      setSecret("");
+      setUsername("");
+    }
   }, [credentialPrefillKey, summary?.hasSavedCredential, summary?.savedCredentialUsername, username]);
 
   const refresh = useCallback(async () => {
@@ -234,6 +244,11 @@ export function GitPanel({ cwd, sessionId, onClose, onChanged, onOpenFile }: { c
   const disabled = busy !== null;
   const needsHttpsCredential = summary?.credentialKind === "https";
   const needsSshCredential = summary?.credentialKind === "ssh";
+  // ssh reports every authentication failure — a passphrase-protected key that
+  // the askpass broker could not unlock, a key the server refused, an agent
+  // without identities — as the same "Permission denied (publickey)" line, so
+  // the raw stderr alone never tells the user what to do next.
+  const sshAuthFailed = needsSshCredential && /permission denied \(publickey\)/i.test(error ?? "");
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -267,7 +282,7 @@ export function GitPanel({ cwd, sessionId, onClose, onChanged, onOpenFile }: { c
           <button type="button" onClick={onClose} disabled={disabled} title={t("git.close")} aria-label={t("git.close")} style={iconButtonStyle} onMouseEnter={(event) => { if (!disabled) event.currentTarget.style.background = "var(--bg-hover)"; }} onMouseLeave={(event) => { event.currentTarget.style.background = "transparent"; }}><span aria-hidden="true">×</span></button>
         </header>
         <main style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 14 }}>
-          {error && <div role="alert" style={{ marginBottom: 12, padding: "8px 10px", border: "1px solid rgba(248,113,113,.45)", background: "rgba(248,113,113,.08)", color: "#ef4444", fontSize: 12, lineHeight: 1.45, overflowWrap: "anywhere" }}>{error}</div>}
+          {error && <div role="alert" style={{ marginBottom: 12, padding: "8px 10px", border: "1px solid rgba(248,113,113,.45)", background: "rgba(248,113,113,.08)", color: "#ef4444", fontSize: 12, lineHeight: 1.45, overflowWrap: "anywhere" }}>{error}{sshAuthFailed && <div style={{ marginTop: 6, color: "var(--text-muted)" }}>{t("git.sshKeyAuthFailed")}</div>}</div>}
           {!summary && !error && <div style={{ color: "var(--text-muted)", fontSize: 12 }}>{t("git.loadingRepository")}</div>}
           {summary && !summary.isGitRepository && <div style={{ color: "var(--text-muted)", fontSize: 12 }}>{t("git.notRepository")}</div>}
           {summary?.isGitRepository && <>

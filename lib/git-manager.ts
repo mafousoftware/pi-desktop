@@ -60,8 +60,16 @@ async function git(cwd: string, args: string[], env: Partial<NodeJS.ProcessEnv> 
   return stdout.trim();
 }
 
-async function remoteUrl(cwd: string): Promise<string | null> {
-  return (await git(cwd, ["remote", "get-url", "origin"]).catch(() => "")) || null;
+/**
+ * Credentials are keyed by the remote URL, so a branch-level remote operation
+ * has to look up the credential of *its* remote rather than assuming `origin`:
+ * `pull_branch`/`push_branch`/`delete_remote_branch` must not skip the askpass
+ * broker, or a passphrase-protected SSH key fails with
+ * "Permission denied (publickey)" even when the user saved that passphrase
+ * from the panel.
+ */
+async function remoteUrl(cwd: string, name = "origin"): Promise<string | null> {
+  return (await git(cwd, ["remote", "get-url", name]).catch(() => "")) || null;
 }
 
 async function gitWithCredential(cwd: string, args: string[], remote: string | null, supplied: GitCredential | null): Promise<string> {
@@ -354,16 +362,17 @@ export async function runGitAction(cwd: string, action: GitAction, input: { path
         }
       } else if (action === "delete_remote_branch") {
         const remote = await remoteBranchRef(cwd, input.branch);
-        await git(cwd, ["push", remote.remote, "--delete", remote.branch]);
+        const url = await remoteUrl(cwd, remote.remote);
+        await gitWithCredential(cwd, ["push", remote.remote, "--delete", remote.branch], url, null);
         // `push --delete` does not necessarily remove the local tracking ref,
         // which would otherwise leave the deleted branch visible in the menu.
-        await git(cwd, ["fetch", "--prune", remote.remote]);
+        await gitWithCredential(cwd, ["fetch", "--prune", remote.remote], url, null);
       } else if (action === "pull_branch") {
         const upstream = await upstreamForBranch(cwd, input.branch);
-        await git(cwd, ["fetch", upstream.remote, `${upstream.remoteBranch}:refs/heads/${upstream.branch}`]);
+        await gitWithCredential(cwd, ["fetch", upstream.remote, `${upstream.remoteBranch}:refs/heads/${upstream.branch}`], await remoteUrl(cwd, upstream.remote), null);
       } else if (action === "push_branch") {
         const upstream = await upstreamForBranch(cwd, input.branch);
-        await git(cwd, ["push", upstream.remote, `refs/heads/${upstream.branch}:refs/heads/${upstream.remoteBranch}`]);
+        await gitWithCredential(cwd, ["push", upstream.remote, `refs/heads/${upstream.branch}:refs/heads/${upstream.remoteBranch}`], await remoteUrl(cwd, upstream.remote), null);
       } else if (action === "merge_branch") {
         const source = await assertBranchName(cwd, input.branch, "Source branch");
         const target = await assertBranchName(cwd, input.targetBranch, "Target branch");

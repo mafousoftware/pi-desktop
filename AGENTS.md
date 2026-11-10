@@ -312,6 +312,8 @@ Newer pi emits `compaction_start` / `compaction_end`; older versions emitted `au
 - `gitRepository` 在 Java 包链折叠时靠 `{ ...entry, name, entryPath }` 的展开自然保留 —— 标记看的是列表时那一级真实目录，不是显示出来的点号名。
 - **Git 面板的仓库根不再固定是当前项目。** `AppShell` 的 `gitPanelCwd` 为 `null` 时跟随当前项目（并且只有 `activeProjectIsGit === true` 才渲染），点这颗 Git 按钮时设成该子项目路径并**打开**面板（不是 toggle：子项目自己带 `.git`，主项目不是仓库也照样能用）。侧边栏分支行与底部工具条的 Git 按钮走 `toggleGitPanel`，它会先把 `gitPanelCwd` 清空，因此永远切回当前项目的仓库；`closeGitPanel` 与 `activeCwd` 变化也会清空它，避免面板指着上一个项目里已不可达的子目录。
 - `if (activeProjectIsGit === false && gitPanelCwd === null) setGitPanelOpen(false)` 里的 `&& gitPanelCwd === null` **不能省**：主项目不是仓库恰恰是多仓库项目最常见的样子，少了它子项目面板会被立刻关掉。
+- **每个仓库一个面板实例**：`<GitPanel key={gitPanelTargetCwd} …>` 的重挂载不能去掉。切换子项目时若复用同一个实例，上一个仓库的提交说明、丢弃确认框和**凭据输入框里的 `••••••••` 掩码**都会留在新仓库上；掩码只是显示用的，`run()` 因此不提交任何凭据，而新仓库的远端又没有已保存凭据，带口令的 SSH 私钥就只会得到 `Permission denied (publickey)`。
+- **远端凭据按远端 URL 保存**（`lib/git-credentials.ts` 的 `remoteKey`）。所以 `push_branch` / `pull_branch` / `delete_remote_branch` 也必须走 `gitWithCredential`，并用 `remoteUrl(cwd, <remote>)` 查**该远端**的 URL —— 少了这一步，分支菜单里的推送/拉取永远无法用已保存的口令认证，只有 `origin` 的 fetch/pull/push 能用。面板里 `Permission denied (publickey)` 会追加 `git.sshKeyAuthFailed` 提示，因为 ssh 对“私钥带口令但拿不到口令”“机器上没有可用身份”“公钥被服务端拒绝”只吐同一句话。
 - 测试：`app/api/files/git-repository-route.test.mjs`（真实临时布局 + 真 GET）、`components/FileExplorer.test.mjs`、`components/AppShell.git-subproject.test.mjs`；`AppShell.mobile-toolbar.test.mjs` 与 `GitPanel.test.mjs` 里原先钉住 `onClick: () => setGitPanelOpen(...)` 和 `<GitPanel cwd={activeCwd}` 的断言已跟着改成新的入口。
 
 ### 文件浏览器的加载指示就是折叠箭头本身

@@ -170,6 +170,7 @@ export const zhCNLocale: LocalePlugin = {
     "git.saveRemote": "保存",
     "git.httpsCredentials": "HTTPS 凭据",
     "git.sshCredentials": "SSH 私钥口令",
+    "git.sshKeyAuthFailed": "远程通过 SSH 拒绝了本次认证：私钥可能带有口令，或 ssh-agent 里没有可用身份。请在上方「SSH 私钥口令」中填写该口令（可勾选加密记住）后重试；若私钥没有口令，请先在终端执行 ssh-add 把身份加入 ssh-agent。",
     "git.username": "用户名",
     "git.passwordOrToken": "密码或访问令牌",
     "git.keyPassphrase": "私钥口令",

@@ -58,7 +58,7 @@ test("opens a clicked changed file in the existing diff viewer", () => {
   assert.match(source, /<button type="button" onClick=\{\(\) => onOpenDiff\(file\)\}/);
   assert.doesNotMatch(source.slice(source.indexOf("const openDiff"), source.indexOf("const staged")), /onClose\(\)/);
   assert.match(appShellSource, /onChanged=\{handleExplorerRefresh\} onOpenFile=\{handleOpenFile\}/);
-  const gitPanelMount = appShellSource.indexOf("<GitPanel cwd={gitPanelTargetCwd}");
+  const gitPanelMount = appShellSource.indexOf("<GitPanel key={gitPanelTargetCwd} cwd={gitPanelTargetCwd}");
   const filePanelMount = appShellSource.indexOf('id="file-panel"');
   assert.ok(gitPanelMount >= 0 && gitPanelMount < filePanelMount, "Git panel must be mounted immediately before file-panel");
   assert.match(globalStyles, /Dock the Git panel as a real split-layout panel immediately left of file-panel/);
@@ -131,4 +131,16 @@ test("restores the saved username and remembered state into the credential form"
   assert.match(source, /onFocus=\{\(\) => \{ if \(secret === SAVED_CREDENTIAL_MASK\) setSecret\(""\); \}\}/);
   // The mask is display-only and must never be submitted as the real secret.
   assert.doesNotMatch(source, /savedCredentialSecret/i);
+});
+
+test("a sub-project switch never keeps another repository's saved-credential mask", () => {
+  // 一个项目里多个子仓库各有自己的远端：切换仓库时若把上一个仓库的
+  // •••••••• 掩码留在输入框里，面板会既不提交凭据、又看起来已经填好，
+  // SSH 远端随后只会报 Permission denied (publickey)。
+  assert.match(source, /if \(summary\?\.hasSavedCredential\) \{\s*setSecret\(SAVED_CREDENTIAL_MASK\);\s*\} else \{\s*setSecret\(""\);\s*setUsername\(""\);\s*\}/);
+});
+
+test("explains an SSH publickey refusal instead of only echoing ssh stderr", () => {
+  assert.ok(source.includes('const sshAuthFailed = needsSshCredential && /permission denied \\(publickey\\)/i.test(error ?? "")'));
+  assert.ok(source.includes('{sshAuthFailed && <div style={{ marginTop: 6, color: "var(--text-muted)" }}>{t("git.sshKeyAuthFailed")}</div>}'));
 });

@@ -2462,7 +2462,10 @@ export function AppShell() {
       )}
 
       {gitPanelOpen && gitPanelTargetCwd && (
-        <GitPanel cwd={gitPanelTargetCwd} sessionId={selectedSession?.id ?? null} onClose={closeGitPanel} onChanged={handleExplorerRefresh} onOpenFile={handleOpenFile} />
+        // One panel instance per repository: switching to another sub-project
+        // must not carry over the previous repository's commit draft, credential
+        // form, or discard dialog.
+        <GitPanel key={gitPanelTargetCwd} cwd={gitPanelTargetCwd} sessionId={selectedSession?.id ?? null} onClose={closeGitPanel} onChanged={handleExplorerRefresh} onOpenFile={handleOpenFile} />
       )}
 
       <div

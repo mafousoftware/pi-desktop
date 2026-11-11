@@ -16,15 +16,29 @@
 
 const PROJECT_CONTEXT_BLOCK = /<project_context>[\s\S]*?<\/project_context>/;
 const INSTRUCTIONS_PATH = /<project_instructions path="([^"]+)">/g;
+/**
+ * 当前项目路径。pi 的 `buildSystemPromptSections()` 无条件写 `<cwd>\n<path>\n</cwd>`
+ * （并做反斜杠归一化），所以段内文本就是本会话的工作目录。
+ */
+const CWD_BLOCK = /<cwd>\s*([\s\S]*?)\s*<\/cwd>/;
 
 export type DigestLocale = "zh-CN" | "en";
 
-/** 摘要正文：中英文各一份，与提示词其余部分一样跟随界面语言。 */
-function digestText(paths: string[], locale: DigestLocale): string {
+/**
+ * 摘要正文：中英文各一份，与提示词其余部分一样跟随界面语言。
+ *
+ * `cwd` 必须写进来：`<cwd>` 段排在本段**后面**，而纯路径列表只能靠 AGENTS.md 的位置
+ * 反推项目根；模型拿不到明确的「本项目在哪」时，就会跑到无关目录（甚至仓库外）翻代码。
+ * 取不到 `<cwd>` 时省略这一行，其余照旧。
+ */
+function digestText(paths: string[], locale: DigestLocale, cwd?: string): string {
   const list = paths.map((path) => `- ${path}`).join("\n");
   if (locale === "zh-CN") {
+    const root = cwd
+      ? `当前项目路径：${cwd}\n本项目的代码、命令与文件都在这个目录内，不要到其它目录里去找本项目的代码。\n\n`
+      : "";
     return `<project_context>
-本项目专属的说明与行为准则没有内联在这里，它们存放在以下文件：
+${root}本项目专属的说明与行为准则没有内联在这里，它们存放在以下文件：
 
 ${list}
 
@@ -33,8 +47,11 @@ ${list}
 或者你发现自己的做法与约定可能冲突，重新读取对应文件再继续。
 </project_context>`;
   }
+  const root = cwd
+    ? `Current project path: ${cwd}\nThis project's code, commands and files live in that directory; do not go looking for this project's code elsewhere.\n\n`
+    : "";
   return `<project_context>
-This project's specific instructions and guidelines are not inlined here. They live in:
+${root}This project's specific instructions and guidelines are not inlined here. They live in:
 
 ${list}
 
@@ -65,8 +82,9 @@ export function digestProjectContext(
   const paths = [...block[0].matchAll(INSTRUCTIONS_PATH)].map((match) => match[1]);
   if (paths.length === 0) return prompt;
 
+  const cwd = prompt.match(CWD_BLOCK)?.[1].trim() || undefined;
   // 正则字面量带 g 标志时 lastIndex 有状态，matchAll 会自行克隆，这里无需重置。
-  return prompt.replace(PROJECT_CONTEXT_BLOCK, digestText(paths, locale));
+  return prompt.replace(PROJECT_CONTEXT_BLOCK, digestText(paths, locale, cwd));
 }
 
 /** 只做检测，不改写：`<project_context>` 是否已被压缩成路径摘要。 */

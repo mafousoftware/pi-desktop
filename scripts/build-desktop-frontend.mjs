@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { restoreInterruptedExports } from "./parked-build-directories.mjs";
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const apiDirectory = join(root, "app", "api");
 const parkedApiDirectory = join(root, `.desktop-api-${process.pid}`);
@@ -88,6 +90,9 @@ function run(command, arguments_, environment) {
   });
 }
 
+// 上一次导出被中断时，`app/api` / `app/m` / `proxy.ts` 还停在停车目录里，先挪回来；
+// 否则下面的 `access` 会直接失败，而工作区看起来像「把整个后端删了」。
+await restoreInterruptedExports(root);
 await access(apiDirectory);
 await access(proxyFile);
 await access(mobilePageDirectory);

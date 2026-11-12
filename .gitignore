@@ -47,6 +47,8 @@ next-env.d.ts
 /.next-desktop-dev/
 /.next-desktop-frontend/
 /.desktop-api-*/
+/.desktop-m-*/
+/.desktop-next-*/
 /.desktop-proxy-*.ts
 /src-tauri/target/
 /src-tauri/frontend/

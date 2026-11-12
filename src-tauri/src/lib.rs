@@ -23,7 +23,16 @@ use tauri::window::Color;
 use tauri::{Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 const HOST: &str = "127.0.0.1";
+/// 打包版的 standalone server 是预编译产物，`GET /` 几百毫秒就返回；45 秒是给慢机器的余量。
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(45);
+/// 开发态的 `GET /` 由 Turbopack 现场编译，耗时与机器有关：本机（外置 SSD）实测
+/// `.next-desktop-dev` 缓存为空时首页 81 秒、`/m` 71 秒，缓存热了不到 1 秒。45 秒在这台
+/// 机器上必然超时，而超时后被 kill 掉的那次编译写不完缓存 —— 于是每次重试还是冷编译，
+/// 永远起不来（表现就是反复「Pi Desktop could not start」）。
+const DEVELOPMENT_STARTUP_TIMEOUT: Duration = Duration::from_secs(300);
+/// 两次探测的间隔。每次探测都会触发（或加入）同一次 Turbopack 编译，间隔太短只会在
+/// 编译期间堆一串重复请求。
+const PROBE_INTERVAL: Duration = Duration::from_millis(500);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 const RELEASE_URL_PREFIX: &str = "https://github.com/coder-nil/pi-desktop/releases/";
 
@@ -666,12 +675,22 @@ where
                 }
             }
         }
-        thread::sleep(Duration::from_millis(150));
+        thread::sleep(PROBE_INTERVAL);
     }
     Err(format!(
         "The Pi Desktop server did not become ready within {} seconds.",
         timeout.as_secs()
     ))
+}
+
+/// 启动探测的等待窗口。开发态要覆盖 Turbopack 的首次编译，见
+/// `DEVELOPMENT_STARTUP_TIMEOUT`。
+fn startup_timeout() -> Duration {
+    if cfg!(debug_assertions) {
+        DEVELOPMENT_STARTUP_TIMEOUT
+    } else {
+        STARTUP_TIMEOUT
+    }
 }
 
 fn show_startup_error(app: &tauri::AppHandle, message: &str, log_path: &Path) {
@@ -804,7 +823,7 @@ fn start_application(app: tauri::AppHandle) {
                 .lock()
                 .map_err(|_| "Server state is unavailable".to_string())? = Some(server);
         }
-        probe_server(port, STARTUP_TIMEOUT, || {
+        probe_server(port, startup_timeout(), || {
             let state = app.state::<ServerState>();
             let mut guard = state
                 .0

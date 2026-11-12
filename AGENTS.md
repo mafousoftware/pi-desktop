@@ -374,6 +374,13 @@ Newer pi emits `compaction_start` / `compaction_end`; older versions emitted `au
 - `prepare-desktop.mjs` 补 chunk 之前比对两份 `BUILD_ID`（`.next/BUILD_ID` vs 打包的 `.next/BUILD_ID`），不一致就 `console.warn` 并附加到「缺 chunk」的错误里：那种情况下源头还在、但已经不是 standalone 的那份构建，只说「源头也没有」会把人引向完全错误的结论。
 - 本地复现这类构建问题时注意：在 dev server 起的 shell 里跑 `npm run build` 会继承 `__NEXT_PRIVATE_STANDALONE_CONFIG`（还有 `PI_WEB_BUILD_TARGET`），前者让 `next build` 在 `Running next.config` 之后直接报 `TypeError: generate is not a function`，后者会把产物写到 `.next-desktop-dev`。要复现就用干净的 env（`env -u __NEXT_PRIVATE_STANDALONE_CONFIG -u PI_WEB_BUILD_TARGET …`），或者干脆在仓库副本里跑，别打扰正在运行的 dev。
 
+- **导出被中断（Ctrl+C 两次、`kill -9`、CI 取消）时 `finally` 不跑，`app/api`、`app/m`、`proxy.ts` 就停在 `.desktop-api-<pid>` / `.desktop-m-<pid>` / `.desktop-proxy-<pid>.ts` 里没换回来。** 工作区看起来像「把整个后端删了」（`git status` 一片 `D`），而 dev server 照样能起来、首页也能渲染，只是所有 `/api/*` 与 `/m` 全 404 —— 排查启动问题时极容易被误导。`scripts/parked-build-directories.mjs` 的 `restoreInterruptedExports()` 在 `prepare-desktop-dev.mjs`（`desktop:dev`）和 `build-desktop-frontend.mjs` 开头把 **pid 已不在**的停车目录挪回原位（目标路径上已有文件就丢掉副本），所以下一次 dev 启动或下次导出会自动修好；手动修就是把目录 `mv` 回 `app/api`、`app/m`，并把 `.desktop-proxy-*.ts` 改回 `proxy.ts`。`.desktop-next-*` 是 `.next` 的停车副本，`.next` 还在就直接删——它们是构建产物，不值得恢复。
+
+### 启动探测：dev 冷编译比生产慢一个量级
+- `lib.rs` 的 `probe_server()` 拿 `GET /` 等 server 就绪。生产包是预编译的 standalone，几百毫秒就返回，所以 `STARTUP_TIMEOUT` 是 45 秒。
+- **开发态不能沿用这个窗口**：`next dev` 的 `GET /` 是 Turbopack 现场编译。本机（项目在外置 SSD）实测 `.next-desktop-dev` 首次为空时首页要 **81 秒**、`/m` 71 秒，缓存热了不到 1 秒。45 秒必然超时，而超时后 `stop_server()` 会把正在编译的进程杀掉、缓存写不完整，于是每次「Try again」都还是冷编译 —— 用户看到的就是反复弹 `Pi Desktop could not start`（配 `The Pi Desktop server did not become ready within 45 seconds.`），日志里只有一句 `○ Compiling / ...` 没有下文。debug 构建因此走 `DEVELOPMENT_STARTUP_TIMEOUT`（300 秒，由 `startup_timeout()` 按 `cfg!(debug_assertions)` 选）。
+- 探测间隔是 `PROBE_INTERVAL`（500ms）：每次探测都会加入同一次编译，间隔太短只会在编译期间堆一串「2 秒就断开」的重复请求。
+
 ### 新增 Tauri 命令要改三处，少一处就静默失效
 - Tauri v2 的 WebView 里，自定义命令必须**三处同时到位**：`src-tauri/src/lib.rs` 的 `#[tauri::command]` + `generate_handler!` 注册、`src-tauri/build.rs` 里 `AppManifest::commands(&[...])` 的清单（ACL 权限由它生成，漏了 `cargo check` 直接 panic：`Permission allow-xxx not found`）、以及 `src-tauri/capabilities/default.json` 的 `allow-xxx`（漏了命令能编过，但 WebView `invoke` 会被 ACL 拒绝）。
 - `src-tauri/capabilities/default.test.mjs` 枚举了全部命令并校验这两份清单的映射，新增命令时把它一起加上，否则这条不变量就失效了。

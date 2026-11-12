@@ -36,7 +36,7 @@ test("renders the button on the composer layer, before the field", () => {
   assert.match(chatInput, /showJumpToLatest\?: boolean;\s*\n\s*\n?\s*onJumpToLatest\?: \(\) => void;/);
   const usages = chatInput.match(/className="chat-jump-to-latest"/g) ?? [];
   assert.equal(usages.length, 1);
-  // 必须在 .chat-composer-field 之前：输入框要画在它上面，盖住重合的 1px。
+  // 必须在 .chat-composer-field 之前：它只是压在框沿上的一层，输入框内容后来居上。
   const notchAt = chatInput.indexOf('className="chat-jump-to-latest"');
   const fieldAt = chatInput.indexOf('className="chat-composer-field"');
   assert.ok(notchAt > 0 && fieldAt > notchAt, "button must precede the composer field");
@@ -64,10 +64,12 @@ test("draws a splayed outline instead of a plain half ellipse", () => {
   assert.doesNotMatch(css, /chat-jump-to-latest-in 200ms cubic-bezier\(0\.16, 1, 0\.3, 1\) both;/);
 });
 
-test("keeps the outline glued to the field and 1px wide while it scales", () => {
-  // 形状铺满按钮（bottom: 0）+ 按钮负 1px 上移：底边压过输入框上边框 1px，
-  // 那条线在疙瘩宽度内被顶开，疙瘩与框内连通。
-  assert.match(css, /\.chat-jump-to-latest \{[^}]*margin-bottom: -1px;/);
+test("keeps the outline clear of the field border and 1px wide while it scales", () => {
+  // 形状铺满按钮（bottom: 0）+ 按钮让开 1px 再留半像素抗锯齿余量：
+  // 底边永远落在外沿之外。半透明的雾压在那条 1px 线上只会把它冲淡成
+  // 一段亮线，边框就“缺了一块”。
+  assert.match(css, /\.chat-jump-to-latest \{[^}]*margin-bottom: 1\.5px;/);
+  assert.doesNotMatch(css, /\.chat-jump-to-latest \{[^}]*margin-bottom: -1px;/);
   assert.match(css, /\.chat-jump-to-latest__shape \{[^}]*bottom: 0;/);
   assert.match(css, /\.chat-jump-to-latest__shape path \{[^}]*vector-effect: non-scaling-stroke;[^}]*stroke-width: 1;/);
   // 描边/填充通过自定义属性下发，hover、focus-within、深色都只换变量。
